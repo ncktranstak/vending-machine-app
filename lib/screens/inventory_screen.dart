@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../core/app_state.dart';
+import 'package:intl/intl.dart';
 import '../core/theme.dart';
+import '../core/app_state.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
+
+const _categories = ['All', 'Drinks', 'Snacks', 'Food'];
 
 class InventoryScreen extends StatefulWidget {
   const InventoryScreen({super.key});
@@ -13,423 +16,255 @@ class InventoryScreen extends StatefulWidget {
 }
 
 class _InventoryScreenState extends State<InventoryScreen> {
-  String _search = '';
-  String _filterCategory = 'All';
-  String _filterStatus = 'All';
-  String _sortBy = 'Name';
+  String _categoryFilter = 'All';
+  String _stockFilter = 'All'; // All | Low | Out
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
 
     var products = state.products.where((p) {
-      final matchSearch =
-          _search.isEmpty ||
-          p.name.toLowerCase().contains(_search.toLowerCase()) ||
-          p.id.toLowerCase().contains(_search.toLowerCase());
-      final matchCat =
-          _filterCategory == 'All' || p.category == _filterCategory;
-      final matchStatus =
-          _filterStatus == 'All' ||
-          (_filterStatus == 'Low Stock' && p.isLowStock) ||
-          (_filterStatus == 'Out of Stock' && p.isOutOfStock) ||
-          (_filterStatus == 'In Stock' && !p.isLowStock);
-      return matchSearch && matchCat && matchStatus;
+      final catOk =
+          _categoryFilter == 'All' || p.category == _categoryFilter;
+      final stockOk = _stockFilter == 'All'
+          ? true
+          : _stockFilter == 'Low'
+              ? p.isLowStock && !p.isOutOfStock
+              : p.isOutOfStock;
+      return catOk && stockOk;
     }).toList();
 
-    products.sort((a, b) {
-      switch (_sortBy) {
-        case 'Stock ↑':
-          return a.stock.compareTo(b.stock);
-        case 'Stock ↓':
-          return b.stock.compareTo(a.stock);
-        case 'Price ↑':
-          return a.price.compareTo(b.price);
-        case 'Price ↓':
-          return b.price.compareTo(a.price);
-        default:
-          return a.name.compareTo(b.name);
-      }
-    });
-
-    final categories = [
-      'All',
-      ...{...state.products.map((p) => p.category)},
-    ];
+    final transactions = state.transactions.take(30).toList();
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionHeader(
-            title: 'Inventory',
-            subtitle: 'All products and current stock levels',
-          ),
-          const SizedBox(height: 20),
-          // Summary row
-          _buildSummaryRow(state),
-          const SizedBox(height: 20),
           // Filters
-          GlassCard(
-            padding: const EdgeInsets.all(16),
-            child: LayoutBuilder(
-              builder: (_, constraints) {
-                final isWide = constraints.maxWidth > 600;
-                return Column(
-                  children: [
-                    // Search
-                    TextField(
-                      onChanged: (v) => setState(() => _search = v),
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 14,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Search products...',
-                        prefixIcon: const Icon(
-                          Icons.search_rounded,
-                          color: AppColors.textMuted,
-                          size: 18,
-                        ),
-                        filled: true,
-                        fillColor: AppColors.surfaceElevated,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(
-                            color: AppColors.cardBorder,
-                          ),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(
-                            color: AppColors.cardBorder,
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(
-                            color: AppColors.primary,
-                            width: 2,
-                          ),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (isWide)
-                      Row(
-                        children: [
-                          Expanded(child: _buildCategoryFilter(categories)),
-                          const SizedBox(width: 12),
-                          Expanded(child: _buildStatusFilter()),
-                          const SizedBox(width: 12),
-                          Expanded(child: _buildSortFilter()),
-                        ],
-                      )
-                    else
-                      Column(
-                        children: [
-                          _buildCategoryFilter(categories),
-                          const SizedBox(height: 10),
-                          _buildStatusFilter(),
-                          const SizedBox(height: 10),
-                          _buildSortFilter(),
-                        ],
-                      ),
-                  ],
-                );
-              },
+          AppCard(
+            padding: const EdgeInsets.symmetric(
+                horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                const Text('Filter:',
+                    style: TextStyle(
+                        fontSize: 12, color: AppColors.textMuted)),
+                const SizedBox(width: 10),
+                ..._categories.map((c) => _FilterChip(
+                      label: c,
+                      selected: _categoryFilter == c,
+                      onTap: () =>
+                          setState(() => _categoryFilter = c),
+                    )),
+                const SizedBox(width: 12),
+                const _Separator(),
+                const SizedBox(width: 12),
+                ...[('All', 'All'), ('Low', 'Low Stock'), ('Out', 'Out of Stock')]
+                    .map((pair) => _FilterChip(
+                          label: pair.$2,
+                          selected: _stockFilter == pair.$1,
+                          accent: pair.$1 == 'Out'
+                              ? AppColors.error
+                              : pair.$1 == 'Low'
+                                  ? AppColors.warning
+                                  : null,
+                          onTap: () =>
+                              setState(() => _stockFilter = pair.$1),
+                        )),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
-          // Products grid
-          LayoutBuilder(
-            builder: (_, constraints) {
-              final cols = constraints.maxWidth > 900
+          const SizedBox(height: 14),
+
+          // Product grid
+          _ProductGrid(products: products),
+          const SizedBox(height: 20),
+
+          // Transaction table
+          _TransactionTable(records: transactions),
+        ],
+      ),
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final Color? accent;
+  const _FilterChip(
+      {required this.label,
+      required this.selected,
+      required this.onTap,
+      this.accent});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = accent ?? AppColors.primary;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(right: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: selected
+              ? color.withOpacity(0.12)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(
+            color: selected ? color.withOpacity(0.4) : AppColors.border,
+          ),
+        ),
+        child: Text(label,
+            style: TextStyle(
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+                color:
+                    selected ? color : AppColors.textMuted)),
+      ),
+    );
+  }
+}
+
+class _Separator extends StatelessWidget {
+  const _Separator();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+        width: 1, height: 16, color: AppColors.border);
+  }
+}
+
+// -- Product grid ---------------------------------------------------------------
+
+class _ProductGrid extends StatelessWidget {
+  final List<Product> products;
+  const _ProductGrid({required this.products});
+
+  static const _categoryIcon = {
+    'Drinks': Icons.local_drink_outlined,
+    'Snacks': Icons.cookie_outlined,
+    'Food': Icons.lunch_dining_outlined,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeader(
+              title: 'Products',
+              subtitle: '${products.length} items'),
+          const SizedBox(height: 12),
+          if (products.isEmpty)
+            const EmptyState(
+                icon: Icons.inventory_2_outlined,
+                label: 'No products match the filter')
+          else
+            LayoutBuilder(builder: (context, constraints) {
+              final cols = constraints.maxWidth > 800
                   ? 4
-                  : constraints.maxWidth > 600
-                  ? 3
-                  : 2;
+                  : constraints.maxWidth > 500
+                      ? 3
+                      : 2;
               return GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: cols,
-                  mainAxisSpacing: 14,
-                  crossAxisSpacing: 14,
-                  childAspectRatio: 1.0,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 1.55,
                 ),
                 itemCount: products.length,
-                itemBuilder: (_, i) => _ProductCard(product: products[i]),
+                itemBuilder: (context, i) => _ProductCard(
+                    product: products[i],
+                    icon: _categoryIcon[products[i].category] ??
+                        Icons.shopping_bag_outlined),
               );
-            },
-          ),
-          const SizedBox(height: 24),
-          // Transactions table
-          _TransactionsSection(transactions: state.transactions),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSummaryRow(AppState state) {
-    return Row(
-      children: [
-        Expanded(
-          child: _SummaryChip(
-            label: 'Total SKUs',
-            value: state.products.length.toString(),
-            color: AppColors.primary,
-            icon: Icons.inventory_2_rounded,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _SummaryChip(
-            label: 'In Stock',
-            value: state.products.where((p) => !p.isLowStock).length.toString(),
-            color: AppColors.success,
-            icon: Icons.check_circle_rounded,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _SummaryChip(
-            label: 'Low Stock',
-            value: state.lowStockCount.toString(),
-            color: AppColors.warning,
-            icon: Icons.warning_amber_rounded,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _SummaryChip(
-            label: 'Out of Stock',
-            value: state.outOfStockCount.toString(),
-            color: AppColors.error,
-            icon: Icons.remove_shopping_cart_rounded,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCategoryFilter(List<String> categories) {
-    return DropdownButtonFormField<String>(
-      value: _filterCategory,
-      isDense: true,
-      decoration: _filterDecoration('Category'),
-      dropdownColor: AppColors.surfaceElevated,
-      style: const TextStyle(color: AppColors.textPrimary, fontSize: 13),
-      onChanged: (v) => setState(() => _filterCategory = v ?? 'All'),
-      items: categories
-          .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-          .toList(),
-    );
-  }
-
-  Widget _buildStatusFilter() {
-    return DropdownButtonFormField<String>(
-      value: _filterStatus,
-      isDense: true,
-      decoration: _filterDecoration('Status'),
-      dropdownColor: AppColors.surfaceElevated,
-      style: const TextStyle(color: AppColors.textPrimary, fontSize: 13),
-      onChanged: (v) => setState(() => _filterStatus = v ?? 'All'),
-      items: [
-        'All',
-        'In Stock',
-        'Low Stock',
-        'Out of Stock',
-      ].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
-    );
-  }
-
-  Widget _buildSortFilter() {
-    return DropdownButtonFormField<String>(
-      value: _sortBy,
-      isDense: true,
-      decoration: _filterDecoration('Sort By'),
-      dropdownColor: AppColors.surfaceElevated,
-      style: const TextStyle(color: AppColors.textPrimary, fontSize: 13),
-      onChanged: (v) => setState(() => _sortBy = v ?? 'Name'),
-      items: [
-        'Name',
-        'Stock ↑',
-        'Stock ↓',
-        'Price ↑',
-        'Price ↓',
-      ].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
-    );
-  }
-
-  InputDecoration _filterDecoration(String label) {
-    return InputDecoration(
-      labelText: label,
-      filled: true,
-      fillColor: AppColors.surfaceElevated,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: AppColors.cardBorder),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: AppColors.cardBorder),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: AppColors.primary, width: 2),
-      ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      isDense: true,
-    );
-  }
-}
-
-class _SummaryChip extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-  final IconData icon;
-
-  const _SummaryChip({
-    required this.label,
-    required this.value,
-    required this.color,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.2)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  label,
-                  style: const TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 10,
-                  ),
-                ),
-              ],
-            ),
-          ),
+            }),
         ],
       ),
     );
   }
 }
-
-// ── Product Card ───────────────────────────────────────────────────────────────
 
 class _ProductCard extends StatelessWidget {
   final Product product;
-  const _ProductCard({required this.product});
+  final IconData icon;
+  const _ProductCard({required this.product, required this.icon});
 
   @override
   Widget build(BuildContext context) {
-    final pct = (product.stock / 60.0).clamp(0.0, 1.0);
-    final statusColor = product.isOutOfStock
+    final stockColor = product.isOutOfStock
         ? AppColors.error
         : product.isLowStock
-        ? AppColors.warning
-        : AppColors.success;
+            ? AppColors.warning
+            : AppColors.success;
 
-    return GlassCard(
-      padding: const EdgeInsets.all(14),
-      borderColor: product.isOutOfStock
-          ? AppColors.error.withOpacity(0.3)
-          : product.isLowStock
-          ? AppColors.warning.withOpacity(0.3)
-          : AppColors.cardBorder,
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.elevated,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: product.isOutOfStock
+              ? AppColors.error.withOpacity(0.3)
+              : product.isLowStock
+                  ? AppColors.warning.withOpacity(0.3)
+                  : AppColors.border,
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(product.imageEmoji, style: const TextStyle(fontSize: 28)),
-              const Spacer(),
-              StatusBadge(
-                label: product.isOutOfStock
-                    ? 'Empty'
-                    : product.isLowStock
-                    ? 'Low'
-                    : 'OK',
-                color: statusColor,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            product.name,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          Text(
-            product.category,
-            style: const TextStyle(color: AppColors.textMuted, fontSize: 10),
-          ),
-          const Spacer(),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                '\$${product.price.toStringAsFixed(2)}',
-                style: const TextStyle(
-                  color: AppColors.accent,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
-              ),
-              Text(
-                '${product.stock} units',
-                style: TextStyle(
-                  color: statusColor,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                ),
+              Icon(icon, size: 15, color: AppColors.textMuted),
+              StatusBadge(
+                label: product.isOutOfStock
+                    ? 'Out'
+                    : product.isLowStock
+                        ? 'Low'
+                        : 'OK',
+                color: stockColor,
+                dot: false,
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: pct,
-              minHeight: 5,
-              backgroundColor: AppColors.cardBorder,
-              valueColor: AlwaysStoppedAnimation<Color>(statusColor),
-            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(product.name,
+                  style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textPrimary),
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1),
+              const SizedBox(height: 2),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('\$${product.price.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textMuted)),
+                  Text('${product.stock} units',
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: stockColor)),
+                ],
+              ),
+            ],
           ),
         ],
       ),
@@ -437,268 +272,133 @@ class _ProductCard extends StatelessWidget {
   }
 }
 
-// ── Transactions Section ───────────────────────────────────────────────────────
+// -- Transaction table ----------------------------------------------------------
 
-class _TransactionsSection extends StatefulWidget {
-  final List<StockTransaction> transactions;
-  const _TransactionsSection({required this.transactions});
-
-  @override
-  State<_TransactionsSection> createState() => _TransactionsSectionState();
-}
-
-class _TransactionsSectionState extends State<_TransactionsSection> {
-  String _typeFilter = 'All';
-  int _page = 0;
-  static const _pageSize = 10;
+class _TransactionTable extends StatelessWidget {
+  final List<StockTransaction> records;
+  const _TransactionTable({required this.records});
 
   @override
   Widget build(BuildContext context) {
-    var txns = widget.transactions.where((t) {
-      return _typeFilter == 'All' || t.type == _typeFilter;
-    }).toList();
-
-    final totalPages = (txns.length / _pageSize).ceil();
-    final page = _page.clamp(0, (totalPages - 1).clamp(0, 999));
-    final pageTxns = txns.skip(page * _pageSize).take(_pageSize).toList();
-
-    return GlassCard(
+    return AppCard(
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const SectionHeader(title: 'All Transactions'),
-              const Spacer(),
-              DropdownButton<String>(
-                value: _typeFilter,
-                underline: const SizedBox(),
-                dropdownColor: AppColors.surfaceElevated,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 12,
-                ),
-                items: ['All', 'in', 'out', 'vending_out']
-                    .map(
-                      (t) => DropdownMenuItem(
-                        value: t,
-                        child: Text(
-                          t == 'in'
-                              ? 'Stock In'
-                              : t == 'out'
-                              ? 'Stock Out'
-                              : t == 'vending_out'
-                              ? 'Vending Out'
-                              : 'All',
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) => setState(() {
-                  _typeFilter = v ?? 'All';
-                  _page = 0;
-                }),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          // Table header
+          SectionHeader(
+              title: 'All Transactions',
+              subtitle: 'Last ${records.length} entries'),
+          const SizedBox(height: 12),
+
+          // Header
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceElevated,
-              borderRadius: BorderRadius.circular(8),
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: AppColors.border)),
             ),
             child: const Row(
               children: [
-                Expanded(flex: 1, child: _TH('ID')),
-                Expanded(flex: 2, child: _TH('Product')),
-                Expanded(flex: 1, child: _TH('Type')),
-                Expanded(flex: 1, child: _TH('Qty')),
-                Expanded(flex: 1, child: _TH('Total')),
-                Expanded(flex: 2, child: _TH('Date & Time')),
+                Expanded(
+                    flex: 3,
+                    child: Text('Product',
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textMuted))),
+                Expanded(
+                    flex: 2,
+                    child: Text('Type',
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textMuted))),
+                Expanded(
+                    flex: 2,
+                    child: Text('Qty / Total',
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textMuted))),
+                Text('Time',
+                    style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textMuted)),
               ],
             ),
           ),
-          const SizedBox(height: 8),
-          ...pageTxns.map((t) => _TxnTableRow(txn: t)),
-          const SizedBox(height: 12),
-          // Pagination
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconButton(
-                onPressed: page > 0
-                    ? () => setState(() => _page = page - 1)
-                    : null,
-                icon: const Icon(
-                  Icons.chevron_left_rounded,
-                  color: AppColors.textMuted,
-                ),
-              ),
-              Text(
-                '${page + 1} / $totalPages',
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 13,
-                ),
-              ),
-              IconButton(
-                onPressed: page < totalPages - 1
-                    ? () => setState(() => _page = page + 1)
-                    : null,
-                icon: const Icon(
-                  Icons.chevron_right_rounded,
-                  color: AppColors.textMuted,
-                ),
-              ),
-            ],
-          ),
+
+          if (records.isEmpty)
+            const EmptyState(
+                icon: Icons.receipt_long_outlined,
+                label: 'No transactions yet')
+          else
+            ...records.map((r) => _TxnRow(record: r)),
         ],
       ),
     );
   }
 }
 
-class _TH extends StatelessWidget {
-  final String text;
-  const _TH(this.text);
+class _TxnRow extends StatelessWidget {
+  final StockTransaction record;
+  const _TxnRow({required this.record});
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: const TextStyle(
-        color: AppColors.textMuted,
-        fontSize: 11,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.5,
-      ),
-    );
-  }
-}
-
-class _TxnTableRow extends StatelessWidget {
-  final StockTransaction txn;
-  const _TxnTableRow({required this.txn});
-
-  @override
-  Widget build(BuildContext context) {
-    Color typeColor;
-    IconData typeIcon;
-    String typeLabel;
-    switch (txn.type) {
-      case 'in':
-        typeColor = AppColors.success;
-        typeIcon = Icons.arrow_downward_rounded;
-        typeLabel = 'IN';
-        break;
-      case 'out':
-        typeColor = AppColors.error;
-        typeIcon = Icons.arrow_upward_rounded;
-        typeLabel = 'OUT';
-        break;
-      default:
-        typeColor = AppColors.accent;
-        typeIcon = Icons.sell_rounded;
-        typeLabel = 'VEND';
-    }
+    final fmt = DateFormat('MMM d, HH:mm');
+    final isIn = record.type == 'in';
+    final isVend = record.type == 'vending_out';
+    final typeLabel =
+        isIn ? 'Stock In' : isVend ? 'Vending' : 'Stock Out';
+    final typeColor = isIn
+        ? AppColors.success
+        : isVend
+            ? AppColors.info
+            : AppColors.error;
+    final qtySign = isIn ? '+' : '-';
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceElevated.withOpacity(0.4),
-        borderRadius: BorderRadius.circular(8),
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.border)),
       ),
       child: Row(
         children: [
           Expanded(
-            flex: 1,
-            child: Text(
-              txn.id,
-              style: const TextStyle(color: AppColors.textMuted, fontSize: 10),
-            ),
+            flex: 3,
+            child: Text(record.productName,
+                style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textPrimary),
+                overflow: TextOverflow.ellipsis),
           ),
           Expanded(
             flex: 2,
-            child: Text(
-              txn.productName,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
+            child: StatusBadge(label: typeLabel, color: typeColor, dot: false),
           ),
           Expanded(
-            flex: 1,
-            child: Row(
+            flex: 2,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(typeIcon, color: typeColor, size: 12),
-                const SizedBox(width: 4),
-                Text(
-                  typeLabel,
-                  style: TextStyle(
-                    color: typeColor,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                Text('$qtySign${record.quantity} units',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: isIn ? AppColors.success : AppColors.error)),
+                Text('\$${record.total.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                        fontSize: 10, color: AppColors.textDisabled)),
               ],
             ),
           ),
-          Expanded(
-            flex: 1,
-            child: Text(
-              txn.type == 'in' ? '+${txn.quantity}' : '-${txn.quantity}',
-              style: TextStyle(
-                color: typeColor,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Expanded(
-            flex: 1,
-            child: Text(
-              '\$${txn.total.toStringAsFixed(2)}',
+          Text(fmt.format(record.timestamp),
               style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 12,
-              ),
-            ),
-          ),
-          Expanded(
-            flex: 2,
-            child: Text(
-              _fmt(txn.timestamp),
-              style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
-            ),
-          ),
+                  fontSize: 10, color: AppColors.textDisabled)),
         ],
       ),
     );
-  }
-
-  String _fmt(DateTime dt) {
-    final months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    final h = dt.hour.toString().padLeft(2, '0');
-    final m = dt.minute.toString().padLeft(2, '0');
-    return '${months[dt.month - 1]} ${dt.day}, $h:$m';
   }
 }

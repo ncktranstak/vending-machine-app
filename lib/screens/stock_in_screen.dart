@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-import '../core/app_state.dart';
 import '../core/theme.dart';
+import '../core/app_state.dart';
 import '../core/models.dart';
 import '../widgets/common.dart';
 
@@ -14,10 +14,9 @@ class StockInScreen extends StatefulWidget {
 }
 
 class _StockInScreenState extends State<StockInScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _qtyController = TextEditingController();
+  String? _selectedProductId;
+  final _qtyController = TextEditingController(text: '1');
   final _noteController = TextEditingController();
-  Product? _selectedProduct;
   bool _submitted = false;
 
   @override
@@ -28,310 +27,315 @@ class _StockInScreenState extends State<StockInScreen> {
   }
 
   void _submit(AppState state) {
-    if (!_formKey.currentState!.validate() || _selectedProduct == null) return;
-    final qty = int.parse(_qtyController.text.trim());
-    state.addStockIn(
-      _selectedProduct!.id,
-      qty,
-      note: _noteController.text.trim().isEmpty
-          ? null
-          : _noteController.text.trim(),
-    );
+    final qty = int.tryParse(_qtyController.text.trim()) ?? 0;
+    if (_selectedProductId == null || qty <= 0) return;
+    state.addStockIn(_selectedProductId!, qty,
+        note: _noteController.text.trim().isEmpty
+            ? null
+            : _noteController.text.trim());
     setState(() {
       _submitted = true;
-      _selectedProduct = null;
-      _qtyController.clear();
+      _selectedProductId = null;
+      _qtyController.text = '1';
       _noteController.clear();
     });
-    Future.delayed(const Duration(seconds: 2), () {
-      if (mounted) setState(() => _submitted = false);
-    });
+    Future.delayed(const Duration(seconds: 2),
+        () => mounted ? setState(() => _submitted = false) : null);
   }
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final recentIn = state.transactions
+    final history = state.transactions
         .where((t) => t.type == 'in')
         .take(20)
         .toList();
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: LayoutBuilder(
-        builder: (_, constraints) {
-          final isWide = constraints.maxWidth > 700;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SectionHeader(
-                title: 'Stock In',
-                subtitle:
-                    'Record incoming inventory from warehouse or supplier',
-              ),
-              const SizedBox(height: 24),
-              if (isWide)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(flex: 2, child: _buildForm(state, constraints)),
-                    const SizedBox(width: 20),
-                    Expanded(flex: 3, child: _buildHistory(recentIn)),
-                  ],
-                )
-              else
-                Column(
-                  children: [
-                    _buildForm(state, constraints),
-                    const SizedBox(height: 20),
-                    _buildHistory(recentIn),
-                  ],
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildForm(AppState state, BoxConstraints constraints) {
-    return GlassCard(
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [AppColors.success, Color(0xFF16A34A)],
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.add_box_rounded,
-                    color: Colors.white,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Text(
-                  'New Stock In',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            // Product picker
-            DropdownButtonFormField<Product>(
-              value: _selectedProduct,
-              decoration: InputDecoration(
-                labelText: 'Select Product',
-                prefixIcon: const Icon(
-                  Icons.inventory_2_outlined,
-                  color: AppColors.textMuted,
-                  size: 18,
-                ),
-                filled: true,
-                fillColor: AppColors.surfaceElevated,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.cardBorder),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.cardBorder),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(
-                    color: AppColors.success,
-                    width: 2,
-                  ),
-                ),
-              ),
-              dropdownColor: AppColors.surfaceElevated,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 14,
-              ),
-              validator: (v) => v == null ? 'Please select a product' : null,
-              onChanged: (p) => setState(() => _selectedProduct = p),
-              items: state.products
-                  .map(
-                    (p) => DropdownMenuItem(
-                      value: p,
-                      child: Row(
-                        children: [
-                          Text(p.imageEmoji),
-                          const SizedBox(width: 8),
-                          Text(
-                            '${p.name} (${p.stock} in stock)',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-            if (_selectedProduct != null) ...[
-              const SizedBox(height: 12),
-              _ProductInfoBanner(product: _selectedProduct!),
-            ],
-            const SizedBox(height: 16),
-            AppTextField(
-              controller: _qtyController,
-              label: 'Quantity',
-              hint: 'e.g. 24',
-              prefixIcon: Icons.numbers_rounded,
-              keyboardType: TextInputType.number,
-              validator: (v) {
-                if (v == null || v.trim().isEmpty) return 'Required';
-                final n = int.tryParse(v.trim());
-                if (n == null || n <= 0) return 'Enter a valid quantity';
-                return null;
-              },
-            ),
-            const SizedBox(height: 16),
-            AppTextField(
-              controller: _noteController,
-              label: 'Note (optional)',
-              hint: 'e.g. Delivery from Supplier A',
-              prefixIcon: Icons.notes_rounded,
-            ),
-            const SizedBox(height: 24),
-            if (_submitted)
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.success.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.success.withOpacity(0.3)),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(
-                      Icons.check_circle_rounded,
-                      color: AppColors.success,
-                      size: 18,
-                    ),
-                    SizedBox(width: 8),
-                    Text(
-                      'Stock added successfully!',
-                      style: TextStyle(
-                        color: AppColors.success,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
+      padding: const EdgeInsets.all(20),
+      child: LayoutBuilder(builder: (context, constraints) {
+        final isWide = constraints.maxWidth > 700;
+        return isWide
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                      width: 360,
+                      child: _StockInForm(
+                        state: state,
+                        selectedId: _selectedProductId,
+                        qtyCtrl: _qtyController,
+                        noteCtrl: _noteController,
+                        submitted: _submitted,
+                        onProductSelected: (id) =>
+                            setState(() => _selectedProductId = id),
+                        onSubmit: () => _submit(state),
+                      )),
+                  const SizedBox(width: 16),
+                  Expanded(child: _HistoryTable(records: history)),
+                ],
               )
-            else
-              GradientButton(
-                label: 'Confirm Stock In',
-                icon: Icons.add_rounded,
-                gradient: [AppColors.success, const Color(0xFF16A34A)],
-                onPressed: () => _submit(state),
-              ),
-          ],
-        ),
-      ),
+            : Column(
+                children: [
+                  _StockInForm(
+                    state: state,
+                    selectedId: _selectedProductId,
+                    qtyCtrl: _qtyController,
+                    noteCtrl: _noteController,
+                    submitted: _submitted,
+                    onProductSelected: (id) =>
+                        setState(() => _selectedProductId = id),
+                    onSubmit: () => _submit(state),
+                  ),
+                  const SizedBox(height: 16),
+                  _HistoryTable(records: history),
+                ],
+              );
+      }),
     );
   }
+}
 
-  Widget _buildHistory(List<StockTransaction> txns) {
-    return GlassCard(
+// -- Form -----------------------------------------------------------------------
+
+class _StockInForm extends StatelessWidget {
+  final AppState state;
+  final String? selectedId;
+  final TextEditingController qtyCtrl;
+  final TextEditingController noteCtrl;
+  final bool submitted;
+  final ValueChanged<String?> onProductSelected;
+  final VoidCallback onSubmit;
+
+  const _StockInForm({
+    required this.state,
+    required this.selectedId,
+    required this.qtyCtrl,
+    required this.noteCtrl,
+    required this.submitted,
+    required this.onProductSelected,
+    required this.onSubmit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final product = selectedId != null
+        ? state.products.firstWhere((p) => p.id == selectedId,
+            orElse: () => state.products.first)
+        : null;
+
+    return AppCard(
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionHeader(
-            title: 'Recent Stock In',
-            subtitle: 'Last 20 inbound transactions',
+          Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: AppColors.success.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Icon(Icons.arrow_downward_rounded,
+                    size: 15, color: AppColors.success),
+              ),
+              const SizedBox(width: 10),
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Stock In',
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary)),
+                  Text('Add inventory',
+                      style: TextStyle(
+                          fontSize: 11, color: AppColors.textMuted)),
+                ],
+              ),
+            ],
           ),
           const SizedBox(height: 16),
-          if (txns.isEmpty)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(32),
-                child: Text(
-                  'No stock in records yet',
-                  style: TextStyle(color: AppColors.textMuted),
-                ),
+          const AppDivider(),
+          const SizedBox(height: 16),
+
+          if (submitted)
+            Container(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 12, vertical: 10),
+              margin: const EdgeInsets.only(bottom: 14),
+              decoration: BoxDecoration(
+                color: AppColors.success.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                    color: AppColors.success.withOpacity(0.3)),
               ),
-            )
-          else
-            ...txns.map((t) => _TxnRow(txn: t)),
+              child: const Row(
+                children: [
+                  Icon(Icons.check_circle_outline_rounded,
+                      size: 14, color: AppColors.success),
+                  SizedBox(width: 8),
+                  Text('Stock added successfully',
+                      style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.success,
+                          fontWeight: FontWeight.w500)),
+                ],
+              ),
+            ),
+
+          const Text('Product',
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textSecondary)),
+          const SizedBox(height: 6),
+          Container(
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: AppColors.elevated,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: selectedId,
+                hint: const Text('Select product',
+                    style: TextStyle(
+                        fontSize: 13, color: AppColors.textMuted)),
+                isExpanded: true,
+                dropdownColor: AppColors.elevated,
+                style: const TextStyle(
+                    fontSize: 13, color: AppColors.textPrimary),
+                items: state.products
+                    .map((p) => DropdownMenuItem(
+                        value: p.id,
+                        child: Text(p.name,
+                            overflow: TextOverflow.ellipsis)))
+                    .toList(),
+                onChanged: onProductSelected,
+              ),
+            ),
+          ),
+
+          if (product != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceAlt,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _InfoPill(
+                      label: 'Current stock', value: '${product.stock}'),
+                  _InfoPill(
+                      label: 'Min stock',
+                      value: '${product.minStock}'),
+                  _InfoPill(
+                      label: 'Price',
+                      value: '\$${product.price.toStringAsFixed(2)}'),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+
+          const Text('Quantity',
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textSecondary)),
+          const SizedBox(height: 6),
+          AppTextField(
+            controller: qtyCtrl,
+            hint: 'e.g. 24',
+            keyboardType: TextInputType.number,
+          ),
+          const SizedBox(height: 14),
+
+          const Text('Note (optional)',
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textSecondary)),
+          const SizedBox(height: 6),
+          AppTextField(
+            controller: noteCtrl,
+            hint: 'Supplier delivery, restock...',
+            maxLines: 2,
+          ),
+          const SizedBox(height: 16),
+
+          SizedBox(
+            width: double.infinity,
+            child: PrimaryButton(
+              label: 'Confirm Stock In',
+              onPressed: selectedId != null ? onSubmit : null,
+              icon: Icons.add_rounded,
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-class _ProductInfoBanner extends StatelessWidget {
-  final Product product;
-  const _ProductInfoBanner({required this.product});
+class _InfoPill extends StatelessWidget {
+  final String label;
+  final String value;
+  const _InfoPill({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.primary.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.primary.withOpacity(0.2)),
-      ),
-      child: Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label,
+            style: const TextStyle(
+                fontSize: 9,
+                color: AppColors.textDisabled,
+                fontWeight: FontWeight.w500)),
+        const SizedBox(height: 2),
+        Text(value,
+            style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary)),
+      ],
+    );
+  }
+}
+
+// -- History table --------------------------------------------------------------
+
+class _HistoryTable extends StatelessWidget {
+  final List<StockTransaction> records;
+  const _HistoryTable({required this.records});
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(product.imageEmoji, style: const TextStyle(fontSize: 24)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  product.name,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  ),
-                ),
-                Text(
-                  '${product.category} · \$${product.price.toStringAsFixed(2)}',
-                  style: const TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 11,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '${product.stock}',
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 18,
-                ),
-              ),
-              const Text(
-                'in stock',
-                style: TextStyle(color: AppColors.textMuted, fontSize: 10),
-              ),
-            ],
-          ),
+          SectionHeader(
+              title: 'Stock In History',
+              subtitle: '${records.length} records'),
+          const SizedBox(height: 12),
+          if (records.isEmpty)
+            const EmptyState(
+                icon: Icons.history_rounded, label: 'No stock in records')
+          else
+            Column(children: records.map((r) => _TxnRow(record: r)).toList()),
         ],
       ),
     );
@@ -339,77 +343,44 @@ class _ProductInfoBanner extends StatelessWidget {
 }
 
 class _TxnRow extends StatelessWidget {
-  final StockTransaction txn;
-  const _TxnRow({required this.txn});
+  final StockTransaction record;
+  const _TxnRow({required this.record});
 
   @override
   Widget build(BuildContext context) {
-    final dateStr = DateFormat('MMM d, HH:mm').format(txn.timestamp);
+    final fmt = DateFormat('MMM d, HH:mm');
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceElevated,
-        borderRadius: BorderRadius.circular(10),
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.border)),
       ),
       child: Row(
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: AppColors.success.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(
-              Icons.arrow_downward_rounded,
-              color: AppColors.success,
-              size: 18,
-            ),
-          ),
-          const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  txn.productName,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+            flex: 3,
+            child: Text(record.productName,
+                style: const TextStyle(
+                    fontSize: 12,
                     fontWeight: FontWeight.w500,
-                    fontSize: 13,
-                  ),
-                ),
-                Text(
-                  '${txn.note ?? 'Restocked'} · $dateStr',
-                  style: const TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 11,
-                  ),
-                ),
-              ],
-            ),
+                    color: AppColors.textPrimary),
+                overflow: TextOverflow.ellipsis),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '+${txn.quantity} units',
+          Expanded(
+            flex: 2,
+            child: Text(record.note ?? '�',
                 style: const TextStyle(
-                  color: AppColors.success,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                ),
-              ),
-              Text(
-                txn.id,
-                style: const TextStyle(
-                  color: AppColors.textMuted,
-                  fontSize: 10,
-                ),
-              ),
-            ],
+                    fontSize: 11, color: AppColors.textMuted),
+                overflow: TextOverflow.ellipsis),
           ),
+          Text('+${record.quantity}',
+              style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.success)),
+          const SizedBox(width: 12),
+          Text(fmt.format(record.timestamp),
+              style: const TextStyle(
+                  fontSize: 10, color: AppColors.textDisabled)),
         ],
       ),
     );

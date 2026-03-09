@@ -69,6 +69,12 @@ class VendingMachine {
     required this.totalTransactions,
     required this.slotStock,
   });
+
+  /// Total units currently loaded across all slots.
+  int get totalSlotStock => slotStock.values.fold(0, (s, v) => s + v);
+
+  /// Stock level as 0–100 percentage (assumes 50 units capacity).
+  int get stockLevel => (totalSlotStock / 50.0 * 100).round().clamp(0, 100);
 }
 
 class SaleRecord {

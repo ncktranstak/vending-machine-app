@@ -1,169 +1,155 @@
 import 'package:flutter/material.dart';
 import '../core/theme.dart';
 
-class GlassCard extends StatelessWidget {
+// -- App Card --------------------------------------------------------------------
+
+class AppCard extends StatelessWidget {
   final Widget child;
   final EdgeInsets? padding;
   final Color? borderColor;
-  final double? borderRadius;
   final VoidCallback? onTap;
 
-  const GlassCard({
+  const AppCard({
     super.key,
     required this.child,
     this.padding,
     this.borderColor,
-    this.borderRadius,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: padding ?? const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: AppColors.card,
-          borderRadius: BorderRadius.circular(borderRadius ?? 16),
-          border: Border.all(
-            color: borderColor ?? AppColors.cardBorder,
-            width: 1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.3),
-              blurRadius: 20,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: child,
+    final card = Container(
+      padding: padding ?? const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceAlt,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: borderColor ?? AppColors.border),
       ),
+      child: child,
     );
+    if (onTap != null) {
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: card,
+      );
+    }
+    return card;
   }
 }
 
+// Keep alias so existing screens dont break
+typedef GlassCard = AppCard;
+
+// -- Stat Card ------------------------------------------------------------------
+
 class StatCard extends StatelessWidget {
-  final String title;
+  final String label;
   final String value;
-  final String? subtitle;
   final IconData icon;
-  final Color iconColor;
-  final Color? trendColor;
-  final String? trend;
-  final List<Color> gradientColors;
+  final Color accentColor;
+  final String? delta;
+  final bool? deltaPositive;
 
   const StatCard({
     super.key,
-    required this.title,
+    required this.label,
     required this.value,
-    this.subtitle,
     required this.icon,
-    required this.iconColor,
-    this.trendColor,
-    this.trend,
-    required this.gradientColors,
+    required this.accentColor,
+    this.delta,
+    this.deltaPositive,
   });
 
   @override
   Widget build(BuildContext context) {
-    return GlassCard(
+    return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(colors: gradientColors),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: Colors.white, size: 22),
-              ),
-              if (trend != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: (trendColor ?? AppColors.success).withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    trend!,
-                    style: TextStyle(
-                      color: trendColor ?? AppColors.success,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
+              Icon(icon, size: 15, color: accentColor),
+              const Spacer(),
+              if (delta != null)
+                _DeltaBadge(
+                    label: delta!,
+                    color: deltaPositive == true
+                        ? AppColors.success
+                        : accentColor),
             ],
           ),
-          const SizedBox(height: 16),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 13,
-              color: AppColors.textSecondary,
-            ),
-          ),
-          if (subtitle != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              subtitle!,
-              style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-            ),
-          ],
+          const SizedBox(height: 12),
+          Text(value,
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+                letterSpacing: -0.5,
+              )),
+          const SizedBox(height: 3),
+          Text(label,
+              style: const TextStyle(
+                  fontSize: 12, color: AppColors.textMuted)),
         ],
       ),
     );
   }
 }
 
+class _DeltaBadge extends StatelessWidget {
+  final String label;
+  final Color color;
+  const _DeltaBadge({required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(label,
+          style: TextStyle(
+              color: color, fontSize: 10, fontWeight: FontWeight.w500)),
+    );
+  }
+}
+
+// -- Section Header -------------------------------------------------------------
+
 class SectionHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget? action;
 
-  const SectionHeader({
-    super.key,
-    required this.title,
-    this.subtitle,
-    this.action,
-  });
+  const SectionHeader(
+      {super.key, required this.title, this.subtitle, this.action});
 
   @override
   Widget build(BuildContext context) {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text(title, style: Theme.of(context).textTheme.displaySmall),
+              Text(title,
+                  style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary)),
               if (subtitle != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    subtitle!,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Text(subtitle!,
+                      style: const TextStyle(
+                          fontSize: 11, color: AppColors.textMuted)),
                 ),
             ],
           ),
@@ -174,60 +160,65 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
+// -- Status Badge ---------------------------------------------------------------
+
 class StatusBadge extends StatelessWidget {
   final String label;
   final Color color;
+  final bool dot;
 
-  const StatusBadge({super.key, required this.label, required this.color});
+  const StatusBadge(
+      {super.key, required this.label, required this.color, this.dot = true});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.15),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withOpacity(0.4)),
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: color.withOpacity(0.25)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          if (dot) ...[
+            Container(
+                width: 5,
+                height: 5,
+                decoration:
+                    BoxDecoration(color: color, shape: BoxShape.circle)),
+            const SizedBox(width: 5),
+          ],
+          Text(label,
+              style: TextStyle(
+                  color: color, fontSize: 11, fontWeight: FontWeight.w500)),
         ],
       ),
     );
   }
 }
 
+// -- Text Field -----------------------------------------------------------------
+
 class AppTextField extends StatelessWidget {
   final TextEditingController controller;
-  final String label;
+  final String? label;
   final String? hint;
   final IconData? prefixIcon;
   final TextInputType keyboardType;
   final String? Function(String?)? validator;
+  final int? maxLines;
 
   const AppTextField({
     super.key,
     required this.controller,
-    required this.label,
+    this.label,
     this.hint,
     this.prefixIcon,
     this.keyboardType = TextInputType.text,
     this.validator,
+    this.maxLines = 1,
   });
 
   @override
@@ -236,127 +227,140 @@ class AppTextField extends StatelessWidget {
       controller: controller,
       keyboardType: keyboardType,
       validator: validator,
-      style: const TextStyle(color: AppColors.textPrimary, fontSize: 14),
+      maxLines: maxLines,
+      style: const TextStyle(color: AppColors.textPrimary, fontSize: 13),
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
         prefixIcon: prefixIcon != null
-            ? Icon(prefixIcon, color: AppColors.textMuted, size: 18)
+            ? Icon(prefixIcon, color: AppColors.textMuted, size: 15)
             : null,
       ),
     );
   }
 }
 
-class GradientButton extends StatelessWidget {
+// -- Primary Button -------------------------------------------------------------
+
+class PrimaryButton extends StatelessWidget {
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final IconData? icon;
-  final List<Color>? gradient;
+  final bool destructive;
   final bool isLoading;
 
-  const GradientButton({
+  const PrimaryButton({
     super.key,
     required this.label,
     required this.onPressed,
     this.icon,
-    this.gradient,
+    this.destructive = false,
     this.isLoading = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: isLoading ? null : onPressed,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: gradient ?? [AppColors.primary, AppColors.gradient2],
-          ),
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withOpacity(0.4),
-              blurRadius: 16,
-              offset: const Offset(0, 4),
-            ),
-          ],
+    final bg = destructive ? AppColors.error : AppColors.primary;
+    return SizedBox(
+      height: 36,
+      child: ElevatedButton(
+        onPressed: (isLoading || onPressed == null) ? null : onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: bg,
+          disabledBackgroundColor: AppColors.elevated,
+          foregroundColor: Colors.white,
+          disabledForegroundColor: AppColors.textDisabled,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          elevation: 0,
+          textStyle:
+              const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (isLoading)
-              const SizedBox(
-                width: 16,
-                height: 16,
+        child: isLoading
+            ? const SizedBox(
+                width: 14,
+                height: 14,
                 child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
-            else if (icon != null) ...[
-              Icon(icon, color: Colors.white, size: 18),
-              const SizedBox(width: 8),
-            ],
-            Text(
-              label,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-                fontSize: 14,
+                    strokeWidth: 2, color: Colors.white))
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 15),
+                    const SizedBox(width: 6),
+                  ],
+                  Text(label),
+                ],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }
 }
 
-class OnlinePulse extends StatefulWidget {
+// Keep alias
+typedef GradientButton = PrimaryButton;
+
+// -- Online Dot -----------------------------------------------------------------
+
+class OnlineDot extends StatelessWidget {
+  final bool online;
+
+  const OnlineDot({super.key, required this.online});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 7,
+      height: 7,
+      decoration: BoxDecoration(
+        color: online ? AppColors.success : AppColors.textDisabled,
+        shape: BoxShape.circle,
+      ),
+    );
+  }
+}
+
+// Keep alias — old code used isOnline param
+class OnlinePulse extends StatelessWidget {
   final bool isOnline;
   const OnlinePulse({super.key, required this.isOnline});
 
   @override
-  State<OnlinePulse> createState() => _OnlinePulseState();
+  Widget build(BuildContext context) => OnlineDot(online: isOnline);
 }
 
-class _OnlinePulseState extends State<OnlinePulse>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _animation;
+// -- Divider --------------------------------------------------------------------
+
+class AppDivider extends StatelessWidget {
+  const AppDivider({super.key});
 
   @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 1),
-    )..repeat(reverse: true);
-    _animation = Tween<double>(begin: 0.4, end: 1.0).animate(_controller);
-  }
+  Widget build(BuildContext context) =>
+      const Divider(color: AppColors.border, height: 1, thickness: 1);
+}
 
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+// -- Empty State ----------------------------------------------------------------
+
+class EmptyState extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  const EmptyState({super.key, required this.label, required this.icon});
 
   @override
   Widget build(BuildContext context) {
-    final color = widget.isOnline ? AppColors.success : AppColors.error;
-    return AnimatedBuilder(
-      animation: _animation,
-      builder: (_, __) => Container(
-        width: 10,
-        height: 10,
-        decoration: BoxDecoration(
-          color: color.withOpacity(widget.isOnline ? _animation.value : 1.0),
-          shape: BoxShape.circle,
-          boxShadow: widget.isOnline
-              ? [BoxShadow(color: color.withOpacity(0.5), blurRadius: 6)]
-              : [],
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 28, color: AppColors.textDisabled),
+            const SizedBox(height: 10),
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 13, color: AppColors.textMuted)),
+          ],
         ),
       ),
     );
